@@ -149,15 +149,12 @@ def convert_json_to_sav(filename, output_path, force=False):
         data = json.load(f)
     gvas_file = GvasFile.load(data)
     print(f"Compressing SAV file")
-    if (
-        "Pal.PalWorldSaveGame" in gvas_file.header.save_game_class_name
-        or "Pal.PalLocalWorldSaveGame" in gvas_file.header.save_game_class_name
-    ):
-        save_type = 0x32
-    else:
-        save_type = 0x31
+    # pyooz exposes Oodle decompression but not compression. Palworld accepts
+    # legacy PlZ saves and upgrades them on its next save, so emit double-zlib
+    # for every save class instead of producing a PlM header around zlib data.
+    save_type = 0x32
     sav_file = compress_gvas_to_sav(
-        gvas_file.write(PALWORLD_CUSTOM_PROPERTIES), save_type
+        gvas_file.write(PALWORLD_CUSTOM_PROPERTIES), save_type, zlib=True
     )
     print(f"Writing SAV file to {output_path}")
     with open(output_path, "wb") as f:
