@@ -36,6 +36,20 @@ class TestArchive(unittest.TestCase):
         self.assertEqual(y, y_e)
         self.assertEqual(z, z_e)
 
+    @parameterized.expand(
+        [
+            ("Int64Property", -9223372036854775808),
+            ("Int64Property", 9223372036854775807),
+            ("UInt64Property", 18446744073709551615),
+        ]
+    )
+    def test_64_bit_map_value_roundtrip(self, property_type, expected):
+        writer = FArchiveWriter()
+        writer.prop_value(property_type, None, expected)
+        reader = FArchiveReader(writer.bytes())
+        actual = reader.prop_value(property_type, None, ".TestMap.Value")
+        self.assertEqual(expected, actual)
+
     def test_uuid_wrapper_matches_stdlib(self):
         test_uuid = "c1b41f12-90d3-491f-be71-b34e8e0deb5a"
         expected = uuid.UUID(test_uuid)
