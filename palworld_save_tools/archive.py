@@ -540,6 +540,10 @@ class FArchiveReader:
             return self.bool()
         elif type_name == "UInt32Property":
             return self.u32()
+        elif type_name == "UInt64Property":
+            return self.u64()
+        elif type_name == "Int64Property":
+            return self.i64()
         elif type_name == "StrProperty":
             return self.fstring()
         else:
@@ -1004,6 +1008,10 @@ class FArchiveWriter:
             self.bool(value)
         elif type_name == "UInt32Property":
             self.u32(value)
+        elif type_name == "UInt64Property":
+            self.u64(value)
+        elif type_name == "Int64Property":
+            self.i64(value)
         elif type_name == "StrProperty":
             self.fstring(value)
         else:
