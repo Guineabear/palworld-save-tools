@@ -482,11 +482,49 @@ class FArchiveReader:
         elif type_name == "SetProperty":
             set_type = self.fstring()
             _id = self.optional_guid()
-            self.i32()
+            element_path = path + ".Element"
+            if set_type == "StructProperty":
+                set_struct_type = self.type_hints.get(element_path)
+            else:
+                set_struct_type = None
+            payload = self.read(size)
+            if len(payload) != size:
+                raise Exception(
+                    f"Unexpected EOF reading SetProperty payload ({path})"
+                )
+
+            candidate_struct_types = [set_struct_type]
+            if set_type == "StructProperty" and set_struct_type is None:
+                candidate_struct_types = ["StructProperty", "Guid"]
+
+            errors = []
+            set_value = None
+            for candidate_struct_type in candidate_struct_types:
+                set_reader = self.internal_copy(payload, self.debug)
+                try:
+                    candidate_value = set_reader.set_property(
+                        set_type, candidate_struct_type, element_path
+                    )
+                    if not set_reader.eof():
+                        raise Exception(
+                            f"{set_reader.size - set_reader.data.tell()} unread bytes"
+                        )
+                    set_struct_type = candidate_struct_type
+                    set_value = candidate_value
+                    break
+                except Exception as exc:
+                    errors.append(f"{candidate_struct_type}: {exc}")
+
+            if set_value is None:
+                raise Exception(
+                    f"Unable to decode SetProperty ({path}): " + "; ".join(errors)
+                )
             value = {
                 "set_type": set_type,
+                "set_struct_type": set_struct_type,
+                "removed_count": len(set_value["removed_values"]),
                 "id": _id,
-                "value": self.set_property(),
+                "value": set_value,
             }
         elif type_name == "MapProperty":
             key_type = self.fstring()
@@ -536,6 +574,10 @@ class FArchiveReader:
             return self.fstring()
         elif type_name == "IntProperty":
             return self.i32()
+        elif type_name == "FixedPoint64Property":
+            return self.i32()
+        elif type_name == "UInt16Property":
+            return self.u16()
         elif type_name == "BoolProperty":
             return self.bool()
         elif type_name == "UInt32Property":
@@ -544,6 +586,12 @@ class FArchiveReader:
             return self.u64()
         elif type_name == "Int64Property":
             return self.i64()
+        elif type_name == "FloatProperty":
+            return self.float()
+        elif type_name == "ByteProperty":
+            return self.byte()
+        elif type_name == "Guid":
+            return self.guid()
         elif type_name == "StrProperty":
             return self.fstring()
         else:
@@ -608,9 +656,22 @@ class FArchiveReader:
             }
         return value
 
-    def set_property(self):
+    def set_property(
+        self, set_type: str, set_struct_type: Optional[str], path: str
+    ):
+        removed_count = self.u32()
+        removed_values = [
+            self.prop_value(set_type, set_struct_type, path)
+            for _ in range(removed_count)
+        ]
         count = self.u32()
-        value = {"values": [self.properties_until_end() for _ in range(count)]}
+        value = {
+            "removed_values": removed_values,
+            "values": [
+                self.prop_value(set_type, set_struct_type, path)
+                for _ in range(count)
+            ]
+        }
         return value
 
     def array_value(self, array_type: str, count: int, size: int, path: str):
@@ -940,8 +1001,11 @@ class FArchiveWriter:
             self.fstring(property["set_type"])
             self.optional_guid(property.get("id", None))
             set_writer = self.copy()
-            set_writer.u32(0)
-            set_writer.set_property(property["value"])
+            set_writer.set_property(
+                property["set_type"],
+                property.get("set_struct_type"),
+                property["value"],
+            )
             set_buf = set_writer.bytes()
             size = len(set_buf)
             self.write(set_buf)
@@ -1004,6 +1068,10 @@ class FArchiveWriter:
             self.fstring(value)
         elif type_name == "IntProperty":
             self.i32(value)
+        elif type_name == "FixedPoint64Property":
+            self.i32(value)
+        elif type_name == "UInt16Property":
+            self.u16(value)
         elif type_name == "BoolProperty":
             self.bool(value)
         elif type_name == "UInt32Property":
@@ -1012,6 +1080,12 @@ class FArchiveWriter:
             self.u64(value)
         elif type_name == "Int64Property":
             self.i64(value)
+        elif type_name == "FloatProperty":
+            self.float(value)
+        elif type_name == "ByteProperty":
+            self.byte(value)
+        elif type_name == "Guid":
+            self.guid(value)
         elif type_name == "StrProperty":
             self.fstring(value)
         else:
@@ -1035,11 +1109,20 @@ class FArchiveWriter:
         else:
             self.array_value(array_type, count, value["values"])
 
-    def set_property(self, value: dict[str, list[Any]]):
+    def set_property(
+        self,
+        set_type: str,
+        set_struct_type: Optional[str],
+        value: dict[str, list[Any]],
+    ):
+        removed_values = value.get("removed_values", [])
+        self.u32(len(removed_values))
+        for removed_value in removed_values:
+            self.prop_value(set_type, set_struct_type, removed_value)
         count = len(value["values"])
         self.u32(count)
         for value in value["values"]:
-            self.properties(value)
+            self.prop_value(set_type, set_struct_type, value)
 
     def array_value(self, array_type: str, count: int, values: list[Any]):
         for i in range(count):

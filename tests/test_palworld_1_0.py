@@ -11,6 +11,26 @@ FIXTURE_ROOT = Path(__file__).parents[1] / ".local-fixtures" / "v1.0"
 
 class TestPalworld10(unittest.TestCase):
     @unittest.skipUnless(
+        (FIXTURE_ROOT / "ValidatedStartPointIds-Level.sav").exists(),
+        "Palworld 1.0 GUID SetProperty fixture is not available",
+    )
+    def test_validated_start_point_guid_set_roundtrip(self):
+        source = (FIXTURE_ROOT / "ValidatedStartPointIds-Level.sav").read_bytes()
+        raw_gvas, _ = decompress_sav_to_gvas(source)
+
+        # Keep this fixture focused on archive-level compatibility. Some Palworld
+        # 1.0 RawData blobs intentionally bypass the older semantic decoders.
+        parsed = GvasFile.read(raw_gvas, PALWORLD_TYPE_HINTS, {})
+        world = parsed.properties["worldSaveData"]["value"]
+        invader_declaration = world["InvaderDeclarationSaveData"]["value"]
+        validated_ids = invader_declaration["ValidatedStartPointIds"]
+
+        self.assertEqual("StructProperty", validated_ids["set_type"])
+        self.assertEqual("Guid", validated_ids["set_struct_type"])
+        self.assertEqual(2, len(validated_ids["value"]["values"]))
+        self.assertEqual(raw_gvas, parsed.write({}))
+
+    @unittest.skipUnless(
         (FIXTURE_ROOT / "GlobalPalStorage.sav").exists(),
         "local Palworld 1.0 fixture is not available",
     )

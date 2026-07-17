@@ -50,6 +50,7 @@ PALWORLD_TYPE_HINTS: dict[str, str] = {
     ".worldSaveData.DungeonSaveData.DungeonSaveData.MapObjectSaveData.MapObjectSaveData.ConcreteModel.ModuleMap.Value": "StructProperty",
     ".worldSaveData.InvaderSaveData.Key": "Guid",
     ".worldSaveData.InvaderSaveData.Value": "StructProperty",
+    ".worldSaveData.InvaderDeclarationSaveData.ValidatedStartPointIds.Element": "Guid",
     ".worldSaveData.OilrigSaveData.OilrigMap.Value": "StructProperty",
     ".worldSaveData.SupplySaveData.SupplyInfos.Key": "Guid",
     ".worldSaveData.SupplySaveData.SupplyInfos.Value": "StructProperty",
